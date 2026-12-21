@@ -51,12 +51,13 @@ partial class LiteView
             Log.Info("stream " + gen + ": stopped before its first frame; stream " + outgoing.Gen + " keeps playing");
             return;   // streamSurface stays: the surface behind the one on screen
         }
-        if (!seamless || paused || gamingActive || !played || mpvGen != gen || firstFrameGen != gen || job == IntPtr.Zero || !alive || !watching)
+        if (!seamless || paused || gamingActive || mpvGen != gen || firstFrameGen != gen || job == IntPtr.Zero || !alive || !watching)
         {
             StopStream();
             streamSurface = front;
             return;
         }
+        SaveWatched();
         KillOutgoing();   // a switch while the last one was still opening: the oldest goes
         outgoing = new Outgoing { Job = job, Proc = slProc, Gen = gen, Since = DateTime.Now };
         job = IntPtr.Zero; slProc = null; slPid = 0;
@@ -94,8 +95,9 @@ partial class LiteView
     // PipeLoop (UI thread, this stream's generation): mpv showed its first frame
     void FirstFrame()
     {
-        if (firstFrameGen == gen) return;
+        if (played || mpvGen != gen || slProc == null) return;
         firstFrameGen = gen;
+        Log.Info("stream " + gen + ": playing");
         lastOpenSeconds = (DateTime.Now - openedAt).TotalSeconds;
         string took = lastOpenSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
         if (front != streamSurface)
@@ -117,12 +119,6 @@ partial class LiteView
     // mpv's IPC: the event at the start of playback, or the answer to FirstFrameQuery when it was already playing when
     // LiteView connected (mpv answers "property unavailable" before the first frame)
     const string FirstFrameQuery = "{\"command\":[\"get_property\",\"playback-time\"],\"request_id\":71}";
-    static bool IsFirstFrame(string line)
-    {
-        if (line.IndexOf("\"event\":\"playback-restart\"", StringComparison.Ordinal) >= 0) return true;
-        return line.IndexOf("\"request_id\":71", StringComparison.Ordinal) >= 0 && line.IndexOf("\"error\":\"success\"", StringComparison.Ordinal) >= 0;
-    }
-
     // OnTick: the old stream ends when the next one cannot take over soon
     void CheckHandOver()
     {

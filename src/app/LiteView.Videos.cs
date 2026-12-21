@@ -74,7 +74,7 @@ partial class LiteView
             double t = d is double dd ? dd : d is long dl ? dl : -1;
             if (t >= 0 && t < 1e7)
             {
-                if (isPos) Ui(g, () => { if (currentVideo != null) { videoPos = (int)t; VideoAt(t); } });   // src/app/LiteView.Replay.cs
+                if (isPos) Ui(g, () => { if (currentVideo != null && mpvGen == gen) { videoPos = (int)t; VideoAt(t); } });   // src/app/LiteView.Replay.cs
                 else Ui(g, () => { if (currentVideo != null) videoBar.Set(videoBar.Position, t); });
             }
         }

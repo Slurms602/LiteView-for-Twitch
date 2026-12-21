@@ -3,6 +3,35 @@ using Xunit;
 
 public class WatchedVideosTests
 {
+    [Theory]
+    [InlineData("{\"event\":\"playback-restart\"}", true)]
+    [InlineData("{\"request_id\":71, \"error\":\"success\", \"data\":0.0}", true)]
+    [InlineData("{\"request_id\":71,\"error\":\"property unavailable\"}", false)]
+    [InlineData("{\"request_id\":710,\"error\":\"success\",\"data\":20}", false)]
+    [InlineData("{\"request_id\":71,\"error\":\"success\",\"data\":null}", false)]
+    [InlineData("{\"event\":\"property-change\",\"name\":\"volume\",\"data\":71}", false)]
+    public void OnlyPlaybackConfirmsFirstFrame(string line, bool expected)
+    {
+        Assert.Equal(expected, PlaybackStats.IsFirstFrame(line));
+    }
+
+    [Fact]
+    public void FailedSaveCanRetryWhilePausedWithoutAnotherPositionUpdate()
+    {
+        var w = WatchedVideos.Load("200 100 600\n");
+        Assert.False(w.HasChanges);
+        w.Set("100", 123, 600);
+        Assert.Throws<IOException>(() => w.Flush(_ => throw new IOException()));
+        Assert.True(w.HasChanges);
+        string saved = "";
+        w.Flush(text => saved = text);
+        Assert.Equal(123, WatchedVideos.Load(saved).ResumeAt("100", 0));
+        Assert.False(w.HasChanges);
+        w.Flush(_ => throw new IOException());
+        w.Forget("200");
+        Assert.True(w.HasChanges);
+    }
+
     [Fact]
     public void RemembersWhereEachVideoStopped()
     {

@@ -26,7 +26,8 @@ partial class LiteView
     readonly ManualResetEvent streamOn = new ManualResetEvent(false);
     // generation of the current stream; callbacks for an older one are dropped
     volatile int gen, mpvGen = -1;
-    bool played, canRetry;
+    bool canRetry;
+    bool played => firstFrameGen == gen;   // stays true if the pipe closes before Streamlink exits
     Process slProc;
     readonly System.Windows.Forms.Timer retry = new System.Windows.Forms.Timer();
     readonly Backoff playBackoff = new Backoff(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(2));
@@ -277,7 +278,7 @@ partial class LiteView
 
     void StartStreamProcess(string name, string q)
     {
-        int g = ++gen; played = false; mpvGen = -1; canRetry = false;
+        int g = ++gen; mpvGen = -1; canRetry = false;
         EndPause();
         if (Fixture.On && !Fixture.Streams) { status.ForeColor = Dim; status.Text = "UI fixture: no video"; return; }   // testing only: no Streamlink, no network
         pipeName = StreamCommand.NewPipeName();

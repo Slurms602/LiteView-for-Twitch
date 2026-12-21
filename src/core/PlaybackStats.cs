@@ -21,6 +21,17 @@ namespace LiteViewCore
     {
         public const int RequestId = 81;
 
+        // An IPC connection can precede playback. Query 71 covers a player already running when we connect.
+        public static bool IsFirstFrame(string line)
+        {
+            if (line.IndexOf("playback-restart", StringComparison.Ordinal) < 0 &&
+                line.IndexOf("71", StringComparison.Ordinal) < 0) return false;
+            var reply = Json.Parse(line);
+            if (Json.S(reply, "event") == "playback-restart") return true;
+            return Json.V(reply, "request_id") is long id && id == 71 && Json.S(reply, "error") == "success" &&
+                Json.V(reply, "data") is long or double;
+        }
+
         /// <summary>The expand-text request: raw values separated by "|", "-" when mpv does not know one yet.</summary>
         public static string Request()
         {

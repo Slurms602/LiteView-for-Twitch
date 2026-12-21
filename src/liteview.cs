@@ -456,6 +456,8 @@ e.preventDefault();e.stopImmediatePropagation();P(K+n);},true);})();");
     }
     void StopStream()
     {
+        SaveWatched();
+        mpvGen = -1;
         KillOutgoing();     // fork: also a stream that was still playing while this one opened (src/app/LiteView.Switch.cs)
         streamOn.Reset();   // the mpv pipe thread goes idle
         if (job != IntPtr.Zero) { TerminateJobObject(job, 0); Native.CloseHandle(job); job = IntPtr.Zero; }
@@ -473,8 +475,13 @@ e.preventDefault();e.stopImmediatePropagation();P(K+n);},true);})();");
         if (slPid == 0 || slProc == null) return;
         bool alive = false;
         try { alive = !slProc.HasExited; } catch { }
-        // playing = OUR mpv answered on this stream's pipe (upstream looked for any mpv.exe on the PC)
-        if (alive) { if (mpvGen == gen) { if (!played) { played = true; Log.Info("stream " + gen + ": playing"); } ShowPlayingInfo(); } else OpeningStatus(); return; }   // fork: viewers, uptime, title (upstream: status.Text = "")
+        if (alive)
+        {
+            if (!played) OpeningStatus();
+            else if (mpvGen == gen) ShowPlayingInfo();
+            else { status.ForeColor = Dim; status.Text = "Reconnecting to player..."; }
+            return;
+        }
         OnStreamExited();
     }
 
@@ -561,6 +568,7 @@ e.preventDefault();e.stopImmediatePropagation();P(K+n);},true);})();");
         {
             streamOn.WaitOne();
             int g = gen; string name = pipeName;
+            bool connected = false;
             if (name.Length == 0) { Thread.Sleep(200); continue; }
             try
             {
@@ -576,7 +584,8 @@ e.preventDefault();e.stopImmediatePropagation();P(K+n);},true);})();");
                     SendMpv("{\"command\":[\"observe_property\",3,\"height\"]}");
                     SendMpv("{\"command\":[\"observe_property\",4,\"pause\"]}");   // fork: mpv paused (its Space key, its controls): pause properly
                     SendMpv(FirstFrameQuery);   // fork: already playing? (src/app/LiteView.Switch.cs)
-                    Ui(g, () => { appliedPic = appliedVf = null; videoH = 0; mpvGen = g; });
+                    connected = true;
+                    Ui(g, () => { if (slProc != null) { appliedPic = appliedVf = null; videoH = 0; mpvGen = g; } });
                     using (var rd = new StreamReader(pipe))
                     {
                         string line;
@@ -620,8 +629,13 @@ e.preventDefault();e.stopImmediatePropagation();P(K+n);},true);})();");
                     }
                 }
             }
-            catch { Thread.Sleep(500); }   // mpv not up yet (Streamlink is still opening the stream), or it ended
-            finally { lock (pipeLock) mpvPipe = null; }
+            catch { }   // mpv is still opening, or the pipe broke
+            finally
+            {
+                lock (pipeLock) mpvPipe = null;
+                if (connected) Ui(g, () => mpvGen = -1);
+            }
+            if (g == gen) Thread.Sleep(500);   // also back off on a clean EOF
         }
     }
 

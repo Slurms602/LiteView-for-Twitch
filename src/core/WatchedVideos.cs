@@ -17,6 +17,7 @@ namespace LiteViewCore
         readonly List<string> order = new List<string>();   // newest first
         readonly Dictionary<string, KeyValuePair<int, int>> map = new Dictionary<string, KeyValuePair<int, int>>(StringComparer.Ordinal);
 
+        public bool HasChanges { get; private set; }
         public int Count { get { return order.Count; } }
 
         /// <summary>Records where a video is (numeric ids only; length 0 = unknown).</summary>
@@ -25,6 +26,7 @@ namespace LiteViewCore
             if (!ChannelName.IsNumericId(id) || position < 0) return;
             if (length < 0) length = 0;
             if (length > 0 && position > length) position = length;
+            HasChanges = true;
             map[id] = new KeyValuePair<int, int>(position, length);
             order.Remove(id); order.Insert(0, id);
             while (order.Count > MaxEntries) { map.Remove(order[order.Count - 1]); order.RemoveAt(order.Count - 1); }
@@ -57,7 +59,15 @@ namespace LiteViewCore
             return pos;
         }
 
-        public void Forget(string id) { if (id != null && map.Remove(id)) order.Remove(id); }
+        public void Forget(string id) { if (id != null && map.Remove(id)) { order.Remove(id); HasChanges = true; } }
+
+        // Keep changes pending until the writer has successfully replaced the file.
+        public void Flush(Action<string> write)
+        {
+            if (!HasChanges) return;
+            write(Save());
+            HasChanges = false;
+        }
 
         public string Save()
         {
@@ -84,6 +94,7 @@ namespace LiteViewCore
                 if (!int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out pos) || !int.TryParse(p[2], NumberStyles.None, CultureInfo.InvariantCulture, out len)) continue;
                 w.Set(p[0], pos, len);
             }
+            w.HasChanges = false;
             return w;
         }
     }

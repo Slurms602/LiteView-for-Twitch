@@ -32,7 +32,7 @@ partial class LiteView
     // PipeLoop thread: a line from mpv that the fork handles (true: upstream's code need not look at it)
     bool ForkPipeLine(string line, int g)
     {
-        if (IsFirstFrame(line)) { Ui(g, FirstFrame); return true; }
+        if (PlaybackStats.IsFirstFrame(line)) { Ui(g, FirstFrame); return true; }
         if (line.IndexOf("\"request_id\":" + PlaybackStats.RequestId, StringComparison.Ordinal) >= 0)
         {
             var st = PlaybackStats.ParseAnswer(line);

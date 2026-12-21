@@ -9,8 +9,8 @@ partial class LiteView
 {
     WatchedVideos watched = new WatchedVideos();
     string watchedPath;
-    bool watchedDirty, playFromStart;
-    DateTime watchedSaved = DateTime.UtcNow;
+    bool playFromStart;
+    readonly System.Windows.Forms.Timer watchedSave = new System.Windows.Forms.Timer { Interval = 30000 };
 
     void InitWatched()
     {
@@ -19,8 +19,9 @@ partial class LiteView
         catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Warn("watched videos: " + ex.GetType().Name); }
         browse.WatchedFraction = (id, len) => watched.Fraction(id, len);
         browse.VideoFromStart += v => { playFromStart = true; PlayVideo(v); };
-        browse.VideoForget += v => { watched.Forget(v.Id); watchedDirty = true; SaveWatched(); };
-        FormClosing += (s, e) => SaveWatched();
+        browse.VideoForget += v => { watched.Forget(v.Id); SaveWatched(); };
+        watchedSave.Tick += (s, e) => SaveWatched();
+        FormClosed += (s, e) => watchedSave.Dispose();
     }
 
     // TakeVideo: where a newly picked video starts
@@ -39,15 +40,19 @@ partial class LiteView
         if (currentVideo == null || currentVideo.IsClip) return;
         int len = videoBar.Duration > 0 ? (int)videoBar.Duration : currentVideo.Seconds;
         watched.Set(currentVideo.Id, ended && len > 0 ? len : (int)pos, len);
-        watchedDirty = true;
-        if (ended || DateTime.UtcNow - watchedSaved > TimeSpan.FromSeconds(30)) SaveWatched();
+        if (ended) SaveWatched();
+        else watchedSave.Start();   // already running timers keep their original deadline
     }
 
     void SaveWatched()
     {
-        if (!watchedDirty || watchedPath == null) return;
-        watchedDirty = false; watchedSaved = DateTime.UtcNow;
-        try { AtomicFile.WriteText(watchedPath, watched.Save(), false); }
-        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { Log.Warn("watched videos: " + ex.GetType().Name); }
+        if (!watched.HasChanges || watchedPath == null) return;
+        watchedSave.Stop();
+        try { watched.Flush(text => AtomicFile.WriteText(watchedPath, text, false)); }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            Log.Warn("watched videos: " + ex.GetType().Name);
+            watchedSave.Start();   // retry even if playback has stopped
+        }
     }
 }

@@ -55,8 +55,18 @@ partial class LiteView
 
     void SeekVideo(double t)
     {
-        if (currentVideo == null || mpvGen != gen) return;
+        if (currentVideo == null) return;
         t = Math.Max(0, t);
+        if (paused && !currentVideo.IsClip)
+        {
+            // Pause shuts down mpv. Play will use videoPos for the new process.
+            if (videoBar.Duration > 0) t = Math.Min(t, videoBar.Duration);
+            videoPos = (int)t;
+            videoBar.Set(t, 0);
+            RememberVideo(t, false);
+            return;
+        }
+        if (mpvGen != gen) return;
         SendMpv("{\"command\":[\"seek\"," + t.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + ",\"absolute\"]}");
         videoPos = (int)t; videoBar.Set(t, 0);
         RestartReplay(t);   // any jump LiteView makes starts the replay again, however small
